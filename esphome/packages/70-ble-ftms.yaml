@@ -265,7 +265,7 @@ esp32_ble_server:
           value: !lambda |-
             // Match the KICKR RUN compatibility profile. Zwift uses the
             // proprietary Wahoo Run service for grade control.
-            uint32_t features = 0x1408;  // Incline, Heart Rate, Elapsed Time
+            uint32_t features = 0x1400;  // Heart Rate, Elapsed Time (no Incline on ST-570S)
             uint32_t target_features = 0x0000;
             std::vector<uint8_t> data;
             data.push_back(features & 0xFF);         // 0x08
@@ -321,8 +321,8 @@ esp32_ble_server:
           id: supported_incline_range
           read: true
           value: !lambda |-
-            // min: 0.0% (0), max: 15.0% (150), increment: 1.0% (10)
-            return std::vector<uint8_t>{0x00, 0x00, 0x96, 0x00, 0x0A, 0x00};
+            // min: 0.0%, max: 0.0% (no incline motor on ST-570S)
+            return std::vector<uint8_t>{0x00, 0x00, 0x00, 0x00, 0x00, 0x00};
         - uuid: "2AD9"  # Fitness Machine Control Point
           id: ftms_control_point_char
           write: true
@@ -414,28 +414,7 @@ esp32_ble_server:
                     }
 
                   } else if (op_code == 0x03) {  // Set Target Inclination
-                    if (x.size() < 3) {
-                      result_code = 0x03;  // Invalid Parameter
-                    } else {
-                      float incline =
-                          static_cast<int16_t>(x[1] | (x[2] << 8)) / 10.0f;
-                      if (incline >= 0.0f && incline <= 15.0f) {
-                        id(set_incline).publish_state(incline);
-                        id(target_incline_goal) = (int) lroundf(incline * 10.0f);
-                        id(target_incline) = id(target_incline_goal);
-                        result_code = 0x01;
-
-                        id(ftms_status_char).set_value({0x06, x[1], x[2]});
-                        id(ftms_status_char).notify();
-                        id(last_ftms_status) = {0x06, x[1], x[2]};
-                        id(ftms_status_sensor).publish_state(id(ftms_status_to_string)(0x06));
-
-                        ESP_LOGI("FTMS", "Target Incline → %.1f%%", incline);
-                      } else {
-                        result_code = 0x03;  // Invalid Parameter
-                        ESP_LOGW("FTMS", "Target Incline отклонён: %.1f%%", incline);
-                      }
-                    }
+                    result_code = 0x02;  // Op Code Not Supported (no incline motor on ST-570S)
 
                   } else {
                     ESP_LOGW("FTMS", "Неизвестная команда Control Point: 0x%02X", op_code);

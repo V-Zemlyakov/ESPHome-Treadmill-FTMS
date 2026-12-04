@@ -147,5 +147,5 @@ const ConceptLive={api({controls,t}){
   can:k=>controls.allowed(k),command:k=>controls.command(k),
   // RunFree: firmware switch remembers the previous mode (e.g. pulse) and restores it when turned off; from STOP it starts free running.
   async freeRun(on){const d=ent('switch/free_running_mode');if(!d||!controls.fresh()||controls.state()==='paused')return false;try{/* 16.10: from STOP the switch alone doesn't move the belt (firmware marks Free Run active before its start block) — start like ▶ first, then switch on (Nextion does switch + start_manual) */if(on&&controls.state()==='stopped'){if(!await controls.command('start'))return false;await new Promise(r=>setTimeout(r,1500));}const r=await controls.send('/switch/'+encodeURIComponent(d.name)+(on?'/turn_on':'/turn_off'));return !!r.ok;}catch{return false;}},
-  canNudge:k=>{const b=nudgeBtn(k,1);return !!b&&!b.disabled;},nudge:(k,dir)=>{const b=nudgeBtn(k,dir);if(b&&!b.disabled)b.click();}};
+  canNudge:k=>controls.allowed(k),nudge:(k,dir)=>{const tr=controls.traits(k),cur=num('number/set_'+k)??num('sensor/treadmill_'+k);if(!tr||cur==null||!controls.allowed(k))return false;const next=Math.max(tr.min,Math.min(tr.max,Math.round((cur+dir*tr.step)*1000)/1000));return controls.command(k,next);}};
 }};
