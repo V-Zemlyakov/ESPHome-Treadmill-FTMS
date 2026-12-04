@@ -1,7 +1,7 @@
 # Smart treadmill base configuration.
 # Functional logic is grouped into packages below.
 substitutions:
-  display_mode: "1"  # 0: no display; 1: Nextion; 2: reserved for LVGL
+  display_mode: "0"  # 0: no display; 1: Nextion; 2: reserved for LVGL
 
 packages:
   # Never silently build a different variant for an unsupported selection.
@@ -64,6 +64,7 @@ esphome:
     - treadmill_mcp.h
     - treadmill_routes.h
     - treadmill_motor.h
+    - treadmill_st570s_pulse.h
 
   # Initialize runtime state and publish the KICKR RUN service data.
   on_boot:
@@ -73,6 +74,7 @@ esphome:
         - lambda: 'treadmill_web::register_web_handler(); treadmill_maintenance::register_handler();'
     - priority: 600
       then:
+        - lambda: 'st570s_pulse::init();'
         - script.execute: update_heart_rate_zones
         - globals.set:
             id: ble_client_connected

@@ -41,6 +41,7 @@ script:
       - lambda: |-
           if (treadmill_motor::listen) return;  // listen mode: the ESP stays silent on the line (10.10)
           if (treadmill_motor::blocked_by_cal(cmd)) return;  // auto-calibration: only [ZT] polling goes out (11.10)
+          if (st570s_pulse::handle_cmd(cmd)) return;  // UNIX Fit ST-570S RMT pulse driver
           id(uart_bus).write_str(cmd.c_str());
       - delay: 50ms
 

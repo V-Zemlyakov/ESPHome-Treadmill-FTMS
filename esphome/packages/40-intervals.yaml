@@ -430,6 +430,10 @@ interval:
   - interval: 200ms
     then:
       - lambda: |-
+          if (st570s_pulse::s_inited) {
+            id(treadmill_speed_feedback) = st570s_pulse::heartbeat_ok() ? st570s_pulse::s_active_kph_tenths : 0;
+            return;
+          }
           static std::string buf;
 
           // читаем всё, что уже есть в RX (НЕ ждём)

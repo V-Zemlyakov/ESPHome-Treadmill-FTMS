@@ -38,12 +38,12 @@ uart:
 #   - Блок debug ниже можно включить временно, чтобы видеть «сырые» данные.
 #   - Для постоянной работы он не нужен, достаточно interval + парсер.
   - id: uart_bus
-    tx_pin: 
-      number: GPIO17
+    tx_pin:
+      number: GPIO38  # stub: GPIO17 used by st570s_pulse RMT TX
       inverted: false
-    rx_pin: 
-      number: GPIO18
-      mode: 
+    rx_pin:
+      number: GPIO39  # stub: GPIO18 used by st570s_pulse RMT RX
+      mode:
         input: true
         pullup: true
       inverted: false
