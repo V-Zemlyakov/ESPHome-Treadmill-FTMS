@@ -1,4 +1,17 @@
 select:
+# Действие при потере сигнала от мотора (heartbeat GPIO18)
+  - platform: template
+    name: "On Motor Signal Lost"
+    id: on_motor_signal_lost
+    optimistic: true
+    restore_value: yes
+    entity_category: config
+    options:
+      - "Stop"
+      - "Pause"
+      - "Warn"
+    initial_option: "Stop"
+
 # Профиль разгона дорожки (варианты: Soft / Normal / Fast / Technogym)
   - platform: template
     name: "Acceleration Profile"
@@ -1245,6 +1258,14 @@ number:
             TREADMILL_DISPLAY_OUTPUT(set_component_text_printf("caldistspeed.t_speed_down", "%d", (int)id(decel_cm).state));
 
 switch:
+  - platform: template
+    name: "Motor Signal Guard"
+    id: motor_signal_guard
+    icon: "mdi:heart-pulse"
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_ON
+
   # === BEGIN EXPERIMENTAL_KICKR_RUN ===
   # Zwift Auto Incline — разрешает физическое управление наклоном по трассе.
   # При выключении входящие команды продолжают отображаться в сенсорах

@@ -423,7 +423,36 @@ interval:
     then:
       - lambda: |-
           if (st570s_pulse::s_inited) {
-            id(treadmill_speed_feedback) = st570s_pulse::heartbeat_ok() ? st570s_pulse::s_active_kph_tenths : 0;
+            bool hb = st570s_pulse::heartbeat_ok();
+            id(treadmill_speed_feedback) = hb ? st570s_pulse::s_active_kph_tenths : 0;
+
+            static int last_hb = -1;
+            if (last_hb != (int) hb) {
+              last_hb = (int) hb;
+              id(motor_heartbeat).publish_state(hb);
+            }
+
+            static int lost_ticks = 0;
+            static bool loss_handled = false;
+            if (!hb && id(motor_running)) {
+              if (id(motor_signal_guard).state) {
+                lost_ticks++;
+                if (lost_ticks >= 8 && !loss_handled) {  // ~1.6 s without motor heartbeat
+                  loss_handled = true;
+                  auto act = id(on_motor_signal_lost).current_option();
+                  ESP_LOGW("ST570S", "Motor heartbeat lost during run, action=%s", act.c_str());
+                  id(program_status).publish_state("Motor signal lost");
+                  if (act == "Stop") {
+                    id(stop_program).execute();
+                  } else if (act == "Pause") {
+                    id(pause_training).execute();
+                  }
+                }
+              }
+            } else {
+              lost_ticks = 0;
+              loss_handled = false;
+            }
             return;
           }
           static std::string buf;

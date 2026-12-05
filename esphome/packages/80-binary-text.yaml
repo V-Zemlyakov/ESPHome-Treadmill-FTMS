@@ -8,7 +8,13 @@ binary_sensor:
     lambda: |-
       return id(treadmill_speed_goal_sensor).state > 0.0;
 
-# Speed Up Button — физическая кнопка на GPIO13, увеличивает скорость.
+# Motor Heartbeat — наличие импульсов от нижней платы (GPIO18).
+  - platform: template
+    name: "Motor Heartbeat"
+    id: motor_heartbeat
+    entity_category: diagnostic
+
+# Speed Up Button — физическая кнопка на GPIO13 (правый поручень), увеличивает скорость.
   - platform: gpio
     pin:
       number: 13
@@ -18,19 +24,19 @@ binary_sensor:
     entity_category: diagnostic
     on_press:
       - lambda: |-
-          // шаг из Handrail Speed Step (12.10)
+          // шаг из Handrail Speed Step (12.10), диапазон ST-570S: 0.8..14.0 км/ч (8..140)
           if (!id(motor_running)) return;
           int st = (int) lroundf(id(handrail_speed_step).state * 10);
           if (st < 1) st = 5;
           int g = id(target_speed_goal) + st;
-          if (g < 6) g = 6;
-          if (g > 180) g = 180;
+          if (g < 8) g = 8;
+          if (g > 140) g = 140;
           id(target_speed_goal) = g;
     filters:
       - delayed_on: 50ms
       - delayed_off: 50ms
 
-# Speed Down Button — физическая кнопка на GPIO14, уменьшает скорость.
+# Speed Down Button — физическая кнопка на GPIO14 (правый поручень), уменьшает скорость.
   - platform: gpio
     pin:
       number: 14
@@ -40,58 +46,62 @@ binary_sensor:
     entity_category: diagnostic
     on_press:
       - lambda: |-
-          // шаг из Handrail Speed Step (12.10)
+          // шаг из Handrail Speed Step (12.10), диапазон ST-570S: 0.8..14.0 км/ч (8..140)
           if (!id(motor_running)) return;
           int st = (int) lroundf(id(handrail_speed_step).state * 10);
           if (st < 1) st = 5;
           int g = id(target_speed_goal) - st;
-          if (g < 6) g = 6;
-          if (g > 180) g = 180;
+          if (g < 8) g = 8;
+          if (g > 140) g = 140;
           id(target_speed_goal) = g;
     filters:
       - delayed_on: 50ms
       - delayed_off: 50ms
 
-# Incline Up Button — физическая кнопка на GPIO9, увеличивает наклон.
+# Start Button — физическая кнопка на GPIO9 (левый поручень), старт или выход из паузы.
   - platform: gpio
     pin:
       number: 9
       mode: INPUT_PULLUP
       inverted: true
-    name: "Incline Up Button"
+    name: "Start Button"
     entity_category: diagnostic
     on_press:
-      - lambda: |-
-          // шаг из Handrail Incline Step (12.10)
-          if (!id(motor_running)) return;
-          float st = id(handrail_incline_step).state;
-          if (!(st > 0)) st = 1.0f;
-          float v = roundf((id(set_incline).state + st) * 10.0f) / 10.0f;
-          if (v < 0) v = 0;
-          if (v > 15) v = 15;
-          id(set_incline).publish_state(v);
+      - if:
+          condition:
+            lambda: 'return id(pause_active);'
+          then:
+            - script.execute: resume_training
+          else:
+            - if:
+                condition:
+                  lambda: 'return !id(motor_running) && !id(calibration_active);'
+                then:
+                  - if:
+                      condition:
+                        lambda: 'return id(program_select).current_option() != "None";'
+                      then:
+                        - script.execute: start_program
+                      else:
+                        - script.execute: start_manual
     filters:
       - delayed_on: 50ms
       - delayed_off: 50ms
 
-# Incline Down Button — физическая кнопка на GPIO10, уменьшает наклон.
+# Stop Button — физическая кнопка на GPIO10 (левый поручень), остановка дорожки.
   - platform: gpio
     pin:
       number: 10
       mode: INPUT_PULLUP
       inverted: true
-    name: "Incline Down Button"
+    name: "Stop Button"
     entity_category: diagnostic
     on_press:
-      - lambda: |-
-          // шаг из Handrail Incline Step (12.10)
-          if (!id(motor_running)) return;
-          float st = id(handrail_incline_step).state;
-          if (!(st > 0)) st = 1.0f;
-          float v = roundf((id(set_incline).state - st) * 10.0f) / 10.0f;
-          if (v < 0) v = 0;
-          if (v > 15) v = 15;
-          id(set_incline).publish_state(v);
+      - if:
+          condition:
+            lambda: 'return id(motor_running) || id(pause_active) || id(calibration_active);'
+          then:
+            - script.execute: stop_program
     filters:
       - delayed_on: 50ms
       - delayed_off: 50ms

@@ -141,19 +141,10 @@ const DeviceSettings={mount({root,controls,t,lang}){
    {custom:'inccalc'},
    {fold:"settings.incline.fold.advanced"},
    ['number','Treadmill Maximum Incline Level',"settings.entity.treadmill_maximum_incline_level.label",'',0,"settings.entity.treadmill_maximum_incline_level.hint"]]],
-  ['handrail','<rect x="9" y="3" width="6" height="18" rx="3"/><path d="M12 7v4M10 9h4M10 16h4"/>',"settings.tab.handrail","settings.tab.handrail.description",[
-   ['number','Handrail Speed Step',"settings.entity.handrail_speed_step.label","settings.unit.row_km_h",0,"settings.entity.handrail_speed_step.hint"],
-   ['number','Handrail Incline Step',"settings.entity.handrail_incline_step.label","settings.unit.row_level",0,"settings.entity.handrail_incline_step.hint"]]],
+  ['handrail','<rect x="9" y="3" width="6" height="18" rx="3"/><path d="M12 7v4M10 9h4M10 16h4"/>',"Кнопки на поручнях","Левый поручень: Старт / Стоп (GPIO9/10) · Правый: Скорость +/– (GPIO13/14)",[
+   ['number','Handrail Speed Step',"settings.entity.handrail_speed_step.label","settings.unit.row_km_h",0,"settings.entity.handrail_speed_step.hint"]]],
   ['zwift','<path d="M5 5h14L5 19h14"/>',"settings.tab.zwift","settings.tab.zwift.description",[
-   {custom:'zwid'},
-   {sec:"settings.zwift.sec.setup"},
-   ['switch','Zwift Auto Incline',"settings.entity.zwift_auto_incline.label",'',0,"settings.entity.zwift_auto_incline.hint"],
-   ['number','Zwift Incline Intensity',"settings.entity.zwift_incline_intensity.label","settings.unit.percent",0,"settings.entity.zwift_incline_intensity.hint"],
-   {sec:"settings.zwift.sec.live"},
-   ['text_sensor','Zwift',"settings.entity.zwift.label",'',1,"settings.entity.zwift.hint"],
-   ['sensor','Zwift Requested Incline',"settings.entity.zwift_requested_incline.label","settings.unit.percent",1,"settings.entity.zwift_requested_incline.hint"],
-   ['sensor','Zwift Mapped Treadmill Incline',"settings.entity.zwift_mapped_treadmill_incline.label",'',1,"settings.entity.zwift_mapped_treadmill_incline.hint"],
-   ['sensor','Treadmill Incline',"settings.entity.treadmill_incline.label",'',1,"settings.entity.treadmill_incline.hint"]]],
+   {custom:'zwid'}]],
   ['board','<rect x="4" y="6" width="16" height="12" rx="2"/><path d="M8 6V3M12 6V3M16 6V3M8 21v-3M12 21v-3M16 21v-3"/>',"settings.tab.board","settings.tab.board.description",[
    {custom:'board'},
    {custom:'boardeng'},
@@ -162,6 +153,8 @@ const DeviceSettings={mount({root,controls,t,lang}){
    {custom:'listen'},
    {custom:'incstep'}]],
   ['safety','<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z"/>',"settings.tab.safety","settings.tab.safety.description",[
+   ['switch','Motor Signal Guard',"Защита при потере сигнала мотора",'',0,"Останавливать или ставить на паузу при пропадании heartbeat с GPIO18"],
+   ['select','On Motor Signal Lost',"Действие при потере сигнала мотора",'',0,"Stop / Pause / Warn"],
    {sec:"settings.safety.sec.vl53l1x_tof400c_position_sensor"},
    ['switch','Safety stop',"settings.entity.safety_stop.label",'',0,"settings.entity.safety_stop.hint"],
    {sec:"settings.safety.sec.motor_temperature_sensor_ds18b20"},
@@ -227,7 +220,7 @@ const el=(tag,cls,html)=>{const n=document.createElement(tag);if(cls)n.className
   if(tbar){card.classList.add('ds-tabbed');head.hidden=true;let k=null;try{k=localStorage.getItem('tm.ptab.'+id);}catch{}const all=[...tbar.children];(all.find(x=>x.dataset.k===k)||all[0]).click();}
   if(info0.children.length)card.append(tx(el('h4','ds-sec'),"settings.now"),info0);for(const x of card.querySelectorAll('.ds-info'))if(!x.children.length)x.remove();body.append(card);cards[id]=card;}
  // Side menu (11.10): settings sections grouped on the left instead of 12 pills in two rows
- {const GR=[["settings.treadmill",['speed','belt','incline','handrail','board','safety','maintenance']],["settings.training",['profile','hr','pulse','hrm','zwift']],["settings.tab.conn",['display','conn','diag','agents']]],all=[...tabs.children];
+ {const GR=[["settings.treadmill",['speed','belt','handrail','safety','maintenance']],["settings.training",['profile','hr','pulse','hrm','zwift']],["settings.tab.conn",['display','conn','diag','agents']]],all=[...tabs.children];
   for(const [t,ids] of GR){const g=el('div','ds-grp');g.append(tx(el('div','ds-grpt'),t));for(const id of ids){const b=all.find(x=>x.dataset.id===id);if(b)g.append(b);}if(g.children.length>1)tabs.append(g);}
   const rest=all.filter(b=>!b.closest('.ds-grp'));if(rest.length){const g=el('div','ds-grp');g.append(...rest);tabs.append(g);}}
  // ---- Zones hero: coloured bar, boundaries, click = target zone ----
@@ -812,8 +805,8 @@ c.onclick=async e=>{if(e.target.closest('.ab-dchk')){const pending=chk(true);pai
    let status=notes.join(' · ').replace(W("settings.up_to_date"),W("settings.no_updates_available"));if((display&&nw)||(firmware&&f?.nw))status=W("settings.version_available")+(display?lat:f.lat)+(notes.length?' · '+notes.join(' · '):'');
    return `<div class="ab-r ab-update"><div class="ab-update-info"><span>${r[0]}</span><small>${version?'v'+version+' · ':''}${status}</small></div><div class="ab-update-action">${button}</div></div>`;}).join('');if(c.innerHTML!==html)c.innerHTML=html;});}
  // ---- Zwift: how the app sees the treadmill + grade → level right now ----
- {const c=customs.zwid;if(c)painters.push(()=>{const g=numv('sensor','Zwift Requested Incline'),lv=numv('sensor','Zwift Mapped Treadmill Incline'),on=[true,'ON'].includes(val('switch','Zwift Auto Incline')),st=val('text_sensor','FTMS Status'),cn=val('text_sensor','Zwift'),f=v=>String(+(+v).toFixed(1)).replace('.',lang()==='ru'?',':'.');
-  const rows=[[W("settings.zwift_sees_the_treadmill_as"),'KICKR RUN'+W("settings.wahoo_auto_incline")],[W("settings.protocols"),'FTMS + KICKR RUN'],[W("settings.entity.zwift.label"),cn??'—'],[W("settings.ftms_status"),st??'—'],[W("settings.now"),g==null?W("settings.no_grade_received"):`${f(g)}% → ${lv==null?'—':W("settings.lvl_3")+f(lv)}${on?'':W("settings.auto_incline_off")}`]];
+ {const c=customs.zwid;if(c)painters.push(()=>{const st=val('text_sensor','FTMS Status'),cn=val('text_sensor','Zwift');
+  const rows=[[W("settings.zwift_sees_the_treadmill_as"),'KICKR RUN'],[W("settings.protocols"),'FTMS + KICKR RUN'],[W("settings.entity.zwift.label"),cn??'—'],[W("settings.ftms_status"),st??'—']];
   const html=rows.map(r=>`<div class="ab-r"><span>${r[0]}</span><b>${r[1]}</b></div>`).join('');if(c.innerHTML!==html)c.innerHTML=html;});}
  // ---- Incline: calibration preview + calculator (inputs remembered in this browser) ----
  const inc=cards.incline,prev=el('div','ds-cal');inc.insertBefore(prev,inc.querySelector('.ds-list').nextSibling);
