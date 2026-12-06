@@ -339,14 +339,12 @@ class Handler: public AsyncWebHandler {
         if(descending)--cursor;else ++cursor;char n[24];snprintf(n,sizeof n,"w%010llu",(unsigned long long)cursor);struct stat st{};if((scanned&7)==0)vTaskDelay(1);   // 25.10: yield in the stat walk (task WDT)
         char tst=engine.trash_state(n);bool tomb=tst!='0'&&tst!='D';if(trashed){if(tst=='T'){ /* purged ('P') = gone, not in the trash */if(count++)out+=',';out+="{\"id\":"+json_string(n)+"}";}continue;}if(tomb)continue;
         bool complete=stat(engine.path(n,"json").c_str(),&st)==0;
-        if(!complete&&errno!=ENOENT){send(r,500,"{\"error\":\"index_read_failed\"}");return;}
-        bool exists=complete||stat(engine.path(n,"csv").c_str(),&st)==0||stat(engine.path(n,"csvz").c_str(),&st)==0;
-        if(!exists&&errno!=ENOENT){send(r,500,"{\"error\":\"index_read_failed\"}");return;}
-        if(exists&&!owner.empty()&&!summary_owned(n,owner))continue;
-        if(exists){if(count++)out+=',';out+="{\"id\":"+json_string(n)+",\"summary_available\":"+(complete?"true":"false");
-          if(with_summary&&complete&&st.st_size>0&&st.st_size<=2048){FILE *sf=fopen(engine.path(n,"json").c_str(),"rb");if(sf){std::string js(size_t(st.st_size),'\0');size_t got=fread(js.data(),1,js.size(),sf);fclose(sf);// Recorder/recovery writers may terminate JSON with a newline. Keep bulk summaries usable.
+        if(!complete){if(errno!=ENOENT){send(r,500,"{\"error\":\"index_read_failed\"}");return;}continue;}
+        if(!owner.empty()&&!summary_owned(n,owner))continue;
+        if(count++)out+=',';out+="{\"id\":"+json_string(n)+",\"summary_available\":true";
+          if(with_summary&&st.st_size>0&&st.st_size<=2048){FILE *sf=fopen(engine.path(n,"json").c_str(),"rb");if(sf){std::string js(size_t(st.st_size),'\0');size_t got=fread(js.data(),1,js.size(),sf);fclose(sf);// Recorder/recovery writers may terminate JSON with a newline. Keep bulk summaries usable.
             auto last=js.find_last_not_of(" \t\r\n");if(got==js.size()&&!js.empty()&&js.front()=='{'&&last!=std::string::npos&&js[last]=='}'){out+=",\"summary\":";out+=js;}}}
-          out+="}";}
+          out+="}";
       }
       out+="],\"next\":";if(descending?cursor>1:cursor<max){char n[24];snprintf(n,sizeof n,"w%010llu",(unsigned long long)cursor);out+=json_string(n);}else out+="null";if(descending)out+=",\"order\":\"desc\"";if(!owner.empty())out+=",\"owner\":"+json_string(owner.c_str())+",\"context\":"+treadmill_profiles::context();send(r,200,out+"}");return;
     }

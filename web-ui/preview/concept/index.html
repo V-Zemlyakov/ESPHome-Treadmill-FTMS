@@ -545,7 +545,7 @@ const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 let historyOwner=window.treadmillHistoryOwner||'',historyUnowned=false,historyEpoch=0;
 function historyMatches(m){if(!m)return false;const owner=m.profile?.id;return historyUnowned?owner==null||owner==='':!!historyOwner&&owner===historyOwner;}
 function historyIds(){return (histIds??[]).filter(id=>historyMatches(histMeta.get(id)));}
-function resetHistoryScope(){historyEpoch++;histLoadedAt=0;histComplete=false;rpStop();if(view==='hist'){viewing=null;summary=null;data=[];LOCALRUN=null;}histShown=12;histKey='';draw();if(view==='hist')loadHist();}
+function resetHistoryScope(){historyEpoch++;histLoadedAt=0;histComplete=false;histOpenFail=new Set();rpStop();if(view==='hist'){viewing=null;summary=null;data=[];LOCALRUN=null;}histShown=12;histKey='';draw();if(view==='hist')loadHist();}
 window.addEventListener('treadmill-profile',()=>{const id=window.treadmillHistoryOwner||'';if(id===historyOwner)return;historyOwner=id;progressSnapshot=null;historyUnowned=false;legacySelected.clear();resetHistoryScope();if(view==='stats')loadStats();});
 let legacyLater=false,legacyBusy=false,legacySelected=new Set(),legacyKey='';
 function legacyIds(){return (histIds??[]).filter(id=>{const m=histMeta.get(id);return m&&(m.profile?.id==null||m.profile.id==='');});}
@@ -570,9 +570,9 @@ async function legacyAssign(ids){if(legacyBusy||histBusy||statsBusy||openBusy||!
  finally{legacyBusy=false;historyUnowned=false;statsKey='';histKey='';if(done===chosen.length){bulkNote=CL("concept.history.assigned", done);const successNote=bulkNote;setTimeout(()=>{if(!legacyBusy&&!bulkBusy&&bulkNote===successNote){bulkNote='';renderHist();}},8000);}resetHistoryScope();}
 }
 // A list is authoritative only after all pages and ownership metadata complete.
-let histHold=0,TAT=0,histComplete=false,histLoadedAt=0,histRetryAt=0,histFailures=0;
+let histHold=0,TAT=0,histComplete=false,histLoadedAt=0,histRetryAt=0,histFailures=0,histOpenFail=new Set();
 function historyPending(){return !historyOwner&&!historyUnowned||!histComplete;}
-function historyAutoOpen(){const first=historyIds()[0];if(view!=='hist'||viewing||RP||openBusy||!first)return;const m=histMeta.get(first);if(/^Сохраняю/.test(histNote)&&LOCALRUN&&(!m?.end||Math.abs(new Date(m.end)-LOCALRUN.at)>60000)&&Date.now()-LOCALRUN.at<15000){histLoadedAt=0;histComplete=false;histRetryAt=Date.now()+1000;return;}openHist(first,true);}
+function historyAutoOpen(){const first=historyIds().find(id=>!histOpenFail.has(id));if(view!=='hist'||viewing||RP||openBusy||!first)return;const m=histMeta.get(first);if(/^Сохраняю/.test(histNote)&&LOCALRUN&&(!m?.end||Math.abs(new Date(m.end)-LOCALRUN.at)>60000)&&Date.now()-LOCALRUN.at<15000){histLoadedAt=0;histComplete=false;histRetryAt=Date.now()+1000;return;}openHist(first,true);}
 // Progress renders one complete archive snapshot, never intermediate pages or a pending status check.
 let progressSnapshot=null,progressRevision=0;
 const progressArchive=()=>historyOwner&&progressSnapshot?.owner===historyOwner?progressSnapshot:null;
@@ -584,12 +584,12 @@ async function loadHist(force=false){if(!API||(!historyOwner&&!historyUnowned)||
   if(wasComplete&&API.history.unchanged&&await API.history.unchanged()){if(epoch!==historyEpoch)return;histComplete=true;histLoadedAt=Date.now();if(!progressArchive())acceptProgressArchive();historyAutoOpen();return true;}
   const publish=async(ids,recent=false)=>{if(epoch!==historyEpoch)return;histIds=[...new Set([...(histIds||[]),...ids])].sort().reverse();for(const id of ids){const m=API.history.meta.get(id);if(m)histMeta.set(id,m);}renderHist();if(recent){
    // Resolve unknown newer ownership before choosing a matching record. Never trust browser ownership hints.
-   for(const id of ids){if(epoch!==historyEpoch)return;if(!API.history.meta.has(id)){const m=await API.history.summary(id);if(epoch!==historyEpoch)return;API.history.meta.set(id,m);histMeta.set(id,m);}if(historyIds().includes(id)){if(!viewing&&view==='hist'&&!RP&&!openBusy)openHist(id,true);while(openBusy){await sleep(50);if(epoch!==historyEpoch)return;}break;}}
+   for(const id of ids){if(epoch!==historyEpoch)return;if(!API.history.meta.has(id)){let m;try{m=await API.history.summary(id);}catch(e){if(e.message==='historyRecording')throw e;continue;}if(epoch!==historyEpoch)return;API.history.meta.set(id,m);histMeta.set(id,m);}if(historyIds().includes(id)){if(!viewing&&view==='hist'&&!RP&&!openBusy)openHist(id,true);while(openBusy){await sleep(50);if(epoch!==historyEpoch)return;}break;}}
   }};
   const ids=await API.history.ids(publish);if(epoch!==historyEpoch)return;await publish(ids,true);saveCache();
   // Newest first. Open the first matching record immediately, not after N serial file reads.
-  for(const id of ids){if(epoch!==historyEpoch)return;if(live.state!=='stopped')throw Error('historyRecording');if(!API.history.meta.has(id)){while(openBusy){await sleep(150);if(epoch!==historyEpoch)return;}const m=await API.history.summary(id);if(epoch!==historyEpoch)return;API.history.meta.set(id,m);histMeta.set(id,m);renderHist();}}
-  if(epoch!==historyEpoch)return;histIds=ids;for(const id of histMeta.keys())if(!ids.includes(id))histMeta.delete(id);histComplete=true;histLoadedAt=Date.now();histFailures=0;histRetryAt=0;acceptProgressArchive();saveCache();historyAutoOpen();return true;
+  for(const id of ids){if(epoch!==historyEpoch)return;if(live.state!=='stopped')throw Error('historyRecording');if(!API.history.meta.has(id)){while(openBusy){await sleep(150);if(epoch!==historyEpoch)return;}let m;try{m=await API.history.summary(id);}catch(e){if(e.message==='historyRecording')throw e;continue;}if(epoch!==historyEpoch)return;API.history.meta.set(id,m);histMeta.set(id,m);renderHist();}}
+  if(epoch!==historyEpoch)return;histIds=ids.filter(id=>API.history.meta.has(id));for(const id of histMeta.keys())if(!histIds.includes(id))histMeta.delete(id);histComplete=true;histLoadedAt=Date.now();histFailures=0;histRetryAt=0;histOpenFail=new Set();acceptProgressArchive();saveCache();historyAutoOpen();return true;
  }catch(e){if(epoch!==historyEpoch)return;histComplete=false;histLoadedAt=0;histNote=e.message==='historyRecording'?'Архив занят. Повторяем…':'Архив недоступен. Повторяем…';histRetryAt=Date.now()+Math.min(10000,1000*2**Math.min(histFailures++,3));}
  finally{histBusy=false;histKey='';renderHist();if(epoch!==historyEpoch&&view==='hist')setTimeout(loadHist,0);}}
 // Summary under the chart: verdict + actions in one row, energy in a remembered «Подробнее» fold.
@@ -772,7 +772,7 @@ async function openHist(id,auto){if(openBusy||!historyMatches(histMeta.get(id)))
   if(prev&&(!m.end||Math.abs(new Date(m.end)-prev.at)<300000)){mode=prev.mode;Object.assign(summary,{local:true,mode:summary.route?'map':prev.mode,name:prev.name,route:prev.route??summary.route,roff:prev.roff,target:summary.target??prev.target,tz:summary.tz??prev.tz});mode=summary.mode;if(rec==='hiit'||rec==='fartlek'){/* 24.10: the record knows its program better than the page's last live mode (columns by speed, not full height) */mode=summary.mode=rec;summary.name=progName(m.program);}}
   
   histNote='';draw();}
- catch(e){if(epoch===historyEpoch)histNote='Не удалось открыть: '+e.message;}finally{openBusy=false;opening=null;renderHist();}}
+ catch(e){if(epoch===historyEpoch){histNote='Не удалось открыть: '+e.message;if(auto)histOpenFail.add(id);}}finally{openBusy=false;opening=null;renderHist();}}
 // A cached CSV can open before this profile's route library finishes loading.
 // Keep the record used for the chart: pagination may temporarily remove its list metadata.
 function hydrateHistoryRoute(){const S=summary;if(!S?.id||S.epoch!==historyEpoch||S.owner!==historyOwner||historyOwner!==(window.treadmillHistoryOwner||'')||!historyMatches(S.record))return false;const m=S.record,rn=m.route,rr=rn?API.routes()[rn]:null;if(!rr||S.route?.geom===rr.geom&&S.route?.points===rr.points)return false;mode=S.mode='map';S.name=(m.program&&m.program!=='None'?progName(m.program):'Маршрут')+' · '+rn;S.route={name:rn,geom:rr.geom??null,points:rr.points,detail:rr.detail};delete S._rw;return true;}

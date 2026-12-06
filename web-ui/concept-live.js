@@ -96,7 +96,7 @@ const ConceptLive={api({controls,t}){
       if(!page||!Array.isArray(page.items)||page.items.length>20||page.items.some(x=>!TreadmillHistory.validId(x.id)))throw Error('historyInvalid');
       if(descending===null)descending=page.order==='desc';else if(descending!==(page.order==='desc'))throw Error('historyInvalid');
       let previous=after;
-      for(const x of page.items){if(seen.has(x.id)||(previous&&(descending?x.id>=previous:x.id<=previous)))throw Error('historyInvalid');previous=x.id;seen.add(x.id);out.push(x.id);if(x.summary&&typeof x.summary==='object')this.meta.set(x.id,x.summary);}
+      for(const x of page.items){if(seen.has(x.id)||(previous&&(descending?x.id>=previous:x.id<=previous)))throw Error('historyInvalid');previous=x.id;seen.add(x.id);if(x.summary_available===false)continue;out.push(x.id);if(x.summary&&typeof x.summary==='object')this.meta.set(x.id,x.summary);}
       if(page.next!=null&&page.next!==''&&(!TreadmillHistory.validId(page.next)||(after&&(descending?page.next>=after:page.next<=after))||(previous&&(descending?page.next>previous:page.next<previous))))throw Error('historyInvalid');
       // Old firmware ignores order=desc: don't auto-open an old record mid-scan.
       const ids=descending?[...out]:[...out].reverse();await onPage?.(ids,descending||!page.next);
@@ -120,7 +120,7 @@ const ConceptLive={api({controls,t}){
       }
       throw Error('assignment_unconfirmed');
     },
-    async summary(id){return JSON.parse(await hc.file(id,'json'));},
+    async summary(id){try{return JSON.parse(await hc.file(id,'json'));}catch(e){if(e.message==='historyRecording'||e.message==='historyNotFound')throw e;throw Error('historyError');}},
     async rows(id){return parse(await hc.file(id,'csv'));},
     async download(id,type){let content,mime='text/plain';if(type==='fit'){const sm=JSON.parse(await hc.file(id,'json'));content=TreadmillFit.build(TreadmillFit.parseCSV(await hc.file(id,'csv'),sm.interrupted===true),sm);mime='application/octet-stream';}else{/* compact CSV on the board → full CSV for the user (every cell filled) */const raw=await hc.file(id,'csv'),rows=TreadmillFit.parseCSV(raw),head=raw.slice(0,raw.indexOf('\n')).split(','),q=v=>/[",\n]/.test(v)?'"'+String(v).replace(/"/g,'""')+'"':v;content=head.join(',')+'\n'+rows.map(r=>head.map(k=>q(r[k]??'')).join(',')).join('\n')+'\n';mime='text/csv';}const url=URL.createObjectURL(new Blob([content],{type:mime})),a=document.createElement('a');a.href=url;a.download=id+'.'+type;document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);},
     // Delete for good (12.10): move to the trash, then purge the files. Old firmware has no purge — then it just stays in the trash.

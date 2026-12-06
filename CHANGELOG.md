@@ -2,6 +2,7 @@
 
 ## 1.0.0-beta.17 (display 1.0.5)
 
+- Skip incomplete archive records (CSV without a JSON summary) instead of retrying `/workouts/file` until the live data stream drops.
 - Ship seven offline web UI languages: Russian, English, Japanese, Simplified Chinese, Brazilian Portuguese, Vietnamese and Spanish.
 - Make the training dashboard responsive: compact RunFree icon, right-aligned status panel on tablets, and Start beside the settings with a full-width chart on narrow screens.
 
